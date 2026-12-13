@@ -1,0 +1,5 @@
+node_modules
+dist
+.claude
+# vidéos sources trop lourdes pour GitHub (>100 Mo)
+sources/*.mp4
