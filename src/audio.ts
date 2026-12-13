@@ -78,7 +78,9 @@ export function jouer(cle: Cle, vol = 1): void {
   gain.gain.value = volume(cle) * vol;
   src.buffer = buf;
   src.connect(gain).connect(ctx.destination);
-  src.start();
+  const extrait = config.extraits[cle];
+  if (extrait) src.start(0, extrait[0], extrait[1]);
+  else src.start();
 }
 
 /** Son d'effort n° i (le dernier de la liste sert pour le tirage final). */

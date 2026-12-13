@@ -4,7 +4,8 @@ import { amorcerVideo } from './video';
 import { ctx, repereEcran, repereScene, versScene, vue, Particules, Poussiere, sprites, attendre, voile } from '../fx';
 import { html, ui, type Scene } from '../scene';
 
-const DEFAUT = { boite: 'assets/cadeau/boite.svg', couvercle: 'assets/cadeau/couvercle.svg' };
+// largeur du faisceau de lumière, en part de la largeur de la boîte
+const BOITE_LARGEUR = 0.6;
 
 export function sceneCadeau(suivant: () => void): Scene {
   let el: HTMLElement;
@@ -13,6 +14,7 @@ export function sceneCadeau(suivant: () => void): Scene {
   let ouvert = false;
   let lueur = 0; // lumière dorée qui sort de la boîte (0 → 1)
   let source = { x: 0, y: 0 }; // point de sortie de la lumière (scène)
+  let L = 260; // largeur de la boîte (scène) : la lumière et les étincelles s'y ajustent
   let emission = 0;
   let actif = true;
 
@@ -27,11 +29,12 @@ export function sceneCadeau(suivant: () => void): Scene {
 
     const r = el.getBoundingClientRect();
     source = versScene(r.left + r.width / 2, r.top + r.height * config.cadeau.sortieLumiere);
+    L = (r.width * BOITE_LARGEUR) / vue.s;
 
     await attendre(380); // la boîte tremble…
     if (!actif) return;
     emission = 1.1; // …puis la lumière jaillit
-    etincelles.gerbe(source.x, source.y, 90, { vitesse: 520, ouverture: Math.PI * 0.9, taille: 9, vie: 1.6, gravite: 180, dispersion: 80 });
+    etincelles.gerbe(source.x, source.y, 90, { vitesse: 2 * L, ouverture: Math.PI * 0.9, taille: 9, vie: 1.6, gravite: 180, dispersion: 0.3 * L });
     await attendre(1500);
     if (!actif) return;
     await voile(1, 700, 'radial-gradient(circle at 50% 50%, #fffdf3 0%, #ffe9a8 60%, #f4c75a 100%)');
@@ -43,15 +46,13 @@ export function sceneCadeau(suivant: () => void): Scene {
       el = html(`
         <div class="cadeau" role="button" aria-label="Ouvrir le cadeau">
           <img class="boite" alt="" draggable="false">
+          <div class="lueur"></div>
           <img class="couvercle" alt="" draggable="false">
+          <img class="etiquette" alt="Pour Jade" draggable="false">
         </div>`);
-      const boite = el.querySelector<HTMLImageElement>('.boite')!;
-      const couvercle = el.querySelector<HTMLImageElement>('.couvercle')!;
-      // si votre image est introuvable, on remet le cadeau provisoire
-      boite.onerror = () => boite.src !== new URL(DEFAUT.boite, location.href).href && (boite.src = DEFAUT.boite);
-      couvercle.onerror = () => couvercle.src !== new URL(DEFAUT.couvercle, location.href).href && (couvercle.src = DEFAUT.couvercle);
-      boite.src = config.cadeau.boite;
-      couvercle.src = config.cadeau.couvercle;
+      el.querySelector<HTMLImageElement>('.boite')!.src = config.cadeau.boite;
+      el.querySelector<HTMLImageElement>('.couvercle')!.src = config.cadeau.couvercle;
+      el.querySelector<HTMLImageElement>('.etiquette')!.src = config.cadeau.etiquette;
       el.addEventListener('click', ouvrir);
       ui.append(el);
       poussiere = new Poussiere(45, sprites.or, { tailleMax: 2.2, montee: 6 });
@@ -66,7 +67,7 @@ export function sceneCadeau(suivant: () => void): Scene {
 
       if (emission > 0) {
         emission -= dt;
-        etincelles.gerbe(source.x, source.y, Math.ceil(dt * 120), { vitesse: 420, ouverture: Math.PI * 0.6, taille: 8, vie: 1.3, gravite: 120, dispersion: 60 });
+        etincelles.gerbe(source.x, source.y, Math.ceil(dt * 120), { vitesse: 1.6 * L, ouverture: Math.PI * 0.6, taille: 8, vie: 1.3, gravite: 120, dispersion: 0.23 * L });
       }
       lueur += ((ouvert && emission > -0.6 ? 1 : 0) - lueur) * Math.min(1, dt * 4);
 
@@ -75,22 +76,23 @@ export function sceneCadeau(suivant: () => void): Scene {
       if (lueur > 0.01) {
         // colonne de lumière dorée qui sort de la boîte
         ctx.globalCompositeOperation = 'lighter';
-        const h = 900;
+        const h = Math.max(900, 3.5 * L);
         const g = ctx.createLinearGradient(0, source.y, 0, source.y - h);
         g.addColorStop(0, `rgba(255,220,130,${0.55 * lueur})`);
         g.addColorStop(1, 'rgba(255,220,130,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.moveTo(source.x - 60, source.y);
-        ctx.lineTo(source.x + 60, source.y);
-        ctx.lineTo(source.x + 260, source.y - h);
-        ctx.lineTo(source.x - 260, source.y - h);
+        ctx.moveTo(source.x - 0.23 * L, source.y);
+        ctx.lineTo(source.x + 0.23 * L, source.y);
+        ctx.lineTo(source.x + L, source.y - h);
+        ctx.lineTo(source.x - L, source.y - h);
         ctx.fill();
-        const halo = ctx.createRadialGradient(source.x, source.y, 0, source.x, source.y, 320);
+        const R = 1.2 * L;
+        const halo = ctx.createRadialGradient(source.x, source.y, 0, source.x, source.y, R);
         halo.addColorStop(0, `rgba(255,240,190,${0.8 * lueur})`);
         halo.addColorStop(1, 'rgba(255,200,90,0)');
         ctx.fillStyle = halo;
-        ctx.fillRect(source.x - 320, source.y - 320, 640, 640);
+        ctx.fillRect(source.x - R, source.y - R, 2 * R, 2 * R);
         ctx.globalCompositeOperation = 'source-over';
       }
 

@@ -1,12 +1,39 @@
 import { config } from '../config';
 import { arreter, debloquerAudio, jouer, jouerEffort, musique } from '../audio';
 import { amorcerVideo } from './video';
-import { canvas, ctx, repereEcran, repereScene, vue, chargerImage, Particules, Poussiere, sprites, attendre, voile } from '../fx';
+import { canvas, ctx, repereEcran, repereScene, vue, zoneVisible, chargerImage, Particules, Poussiere, sprites, attendre, voile } from '../fx';
 import { Aurore, Traits, tunnelDuTemps, eclat, texturePuits } from '../temps';
 import { html, ui, type Scene } from '../scene';
 
 // Images chargées une seule fois, dès le lancement.
-const images = Promise.all([chargerImage(config.scene.fondHaut), chargerImage(config.scene.socleBas), chargerImage(config.scene.epee)]);
+const images = Promise.all([
+  chargerImage(config.scene.fondHaut),
+  chargerImage(config.scene.socleBas),
+  chargerImage(config.scene.epee),
+  chargerImage(config.scene.fantomeMode === 'cote' ? config.scene.fantome : config.scene.jade),
+  chargerImage(config.scene.jadeMain),
+]);
+
+// Partie non transparente de fantome.png (en pixels) : sert à le placer.
+const FANTOME = { x0: 193, x1: 609, y0: 80, y1: 1300 };
+// Où est l'épée qu'elle tient dans fantome.png (en pixels), pour la caler sur celle de la scène.
+const FANTOME_EPEE = { haut: 507, bas: 1295, x: 420 };
+// Haut visible de la lame dans epee.png (le haut de l'image est transparent), en part de la hauteur.
+const EPEE_HAUT = 16 / 628;
+const MODE = new URLSearchParams(location.search).get('fantome') === 'cote' ? 'cote' : config.scene.fantomeMode;
+
+/** Le fantôme, teinté de bleu une fois pour toutes. */
+function teinter(img: HTMLImageElement): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const x = c.getContext('2d')!;
+  x.drawImage(img, 0, 0);
+  x.globalCompositeOperation = 'source-atop';
+  x.fillStyle = 'rgba(150,200,255,0.35)';
+  x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
 
 const C = config.scene;
 const SLOT_X = 800;
@@ -15,6 +42,13 @@ export function sceneEpee(suivant: () => void): Scene {
   let fondHaut: HTMLImageElement | null = null;
   let socleBas: HTMLImageElement | null = null;
   let epee: HTMLImageElement | null = null;
+  let fantome: HTMLCanvasElement | null = null; // version translucide (cote)
+  let jade: HTMLImageElement | null = null; // version opaque (aide)
+  let jadeMain: HTMLImageElement | null = null; // sa main, devant l'épée
+  let fantomeJusqua = 0; // instant (horloge de la page, en s) jusqu'où le fantôme reste visible
+  let fantomeA = 0; // opacité actuelle (0 → 1)
+  let place = { x: 0, bas: 0, s: 0 }; // où est dessiné le fantôme (centre, pieds, échelle — repère scène)
+  const montrerFantome = (duree: number) => (fantomeJusqua = Math.max(fantomeJusqua, performance.now() / 1000 + duree));
 
   const etincelles = new Particules();
   let poussiere: Poussiere;
@@ -59,6 +93,10 @@ export function sceneEpee(suivant: () => void): Scene {
       // le tirage qui peut sortir l'épée joue le dernier cri (ralenti)
       jouerEffort(nbEfforts++, base + maxParTirage * 0.9 >= 1);
       jouer('pull');
+      if (MODE === 'cote') {
+        if (fantomeA < 0.1) placerFantome(); // nouvelle place, sauf s'il est encore visible
+        montrerFantome(C.fantomeDuree);
+      }
       navigator.vibrate?.(25);
     }
     // étincelles proportionnelles à la montée
@@ -66,7 +104,20 @@ export function sceneEpee(suivant: () => void): Scene {
     if (gain > 0) {
       etincelles.gerbe(SLOT_X, C.ligneSocle - 4, Math.ceil(gain * 900), { vitesse: 380, ouverture: Math.PI * 0.85, taille: 7, vie: 1.1, gravite: 380, dispersion: 70 });
     }
+    if (doigt.effort && MODE === 'cote') montrerFantome(C.fantomeDuree); // reste là tant qu'on tire
     if (base + tirage >= 1) terminer();
+  }
+
+  /** Tire au hasard une place pour le fantôme, à gauche ou à droite de l'épée, dans la partie visible. */
+  function placerFantome() {
+    const z = zoneVisible();
+    const H = z.y1 - z.y0;
+    const s = (C.fantomeTaille * H * (0.9 + Math.random() * 0.2)) / (FANTOME.y1 - FANTOME.y0);
+    const demi = ((FANTOME.x1 - FANTOME.x0) * s) / 2;
+    const ecart = 110 + demi; // distance minimale à l'épée
+    const [min, max] = Math.random() < 0.5 ? [z.x0 + demi, SLOT_X - ecart] : [SLOT_X + ecart, z.x1 - demi];
+    const x = max > min ? min + Math.random() * (max - min) : (min + max) / 2;
+    place = { x, bas: z.y0 + H * (0.86 + Math.random() * 0.1), s };
   }
 
   function onUp(e: PointerEvent) {
@@ -89,6 +140,7 @@ export function sceneEpee(suivant: () => void): Scene {
     tirage = 0;
     retombee = 0;
     main.classList.remove('visible');
+    if (MODE === 'cote') montrerFantome(C.fantomeDureeFinale);
     arreter('musiqueTemple', 0.8);
     jouer('epee');
     musique('sortie', { fondu: 0.05, boucle: false });
@@ -102,10 +154,15 @@ export function sceneEpee(suivant: () => void): Scene {
 
   return {
     demarrer() {
-      void images.then(([a, b, c]) => {
+      void images.then(([a, b, c, f, m]) => {
         fondHaut = a;
         socleBas = b;
         epee = c;
+        if (MODE === 'cote') fantome = f && teinter(f);
+        else {
+          jade = f;
+          jadeMain = m;
+        }
       });
       poussiere = new Poussiere(110, sprites.blanc, { centreX: SLOT_X, centreY: 380, ecart: 260, tailleMax: 2.6, montee: 7 });
       main = html(`<div class="aide-main" aria-hidden="true"><img alt="" draggable="false"></div>`);
@@ -161,6 +218,14 @@ export function sceneEpee(suivant: () => void): Scene {
       if (fondHaut) ctx.drawImage(fondHaut, 0, 0, 1600, 900);
       puitsDeLumiere(t, 1 - I);
 
+      // (aide) Jade debout derrière le socle, les mains sur la garde : elle monte avec l'épée,
+      // et s'envole avec elle à la fin
+      const basEpee = C.ligneSocle + C.epeeHauteur * C.epeeEnfoncee * (1 - affiche) - envol;
+      const js = (C.epeeHauteur * (1 - EPEE_HAUT)) / (FANTOME_EPEE.bas - FANTOME_EPEE.haut);
+      const jadeX = SLOT_X - FANTOME_EPEE.x * js + C.jadeDecalage[0];
+      const jadeY = basEpee - FANTOME_EPEE.bas * js + C.jadeDecalage[1];
+      if (jade) ctx.drawImage(jade, jadeX, jadeY, jade.naturalWidth * js, jade.naturalHeight * js);
+
       let pointeY = C.ligneSocle;
       if (epee) {
         const h = C.epeeHauteur;
@@ -174,6 +239,10 @@ export function sceneEpee(suivant: () => void): Scene {
         if (I > 0.05 && Math.random() < I * 0.8) {
           etincelles.ajouter({ x: SLOT_X + (Math.random() - 0.5) * w * 0.5, y: bas - Math.random() * h * 0.7, vx: (Math.random() - 0.5) * 50, vy: -30 - Math.random() * 70, vie: 1.2, taille: 4, sprite: sprites.bleu, gravite: -20 });
         }
+      }
+      // sa main par-dessus la poignée : c'est elle qui tient l'épée
+      if (jade && jadeMain) {
+        ctx.drawImage(jadeMain, jadeX + C.jadeMainPos[0] * js, jadeY + C.jadeMainPos[1] * js, jadeMain.naturalWidth * js, jadeMain.naturalHeight * js);
       }
       // le socle passe devant la lame (+1px pour éviter un trait entre les deux moitiés)
       if (socleBas) ctx.drawImage(socleBas, 0, C.ligneSocle - 1, 1600, 900 - C.ligneSocle + 1);
@@ -209,6 +278,18 @@ export function sceneEpee(suivant: () => void): Scene {
         const cx = vue.ox + SLOT_X * vue.s;
         const cy = vue.oy + cibleY * vue.s;
         tunnel.majEtDessiner(dt, t, Math.min(1, tourbillon * 1.6), 0.3 + 0.7 * tourbillon, cx, cy, 0.45);
+      }
+
+      // le fantôme, par-dessus tout (il reste visible un moment dans le tunnel au dernier tirage)
+      const visible = performance.now() / 1000 < fantomeJusqua ? 1 : 0;
+      fantomeA += (visible - fantomeA) * Math.min(1, dt * (visible ? 6 : 2));
+      if (fantome && fantomeA > 0.01) {
+        repereScene(sx, sy);
+        const { x, bas, s } = place;
+        const flotte = Math.sin(t * 1.7) * 4;
+        ctx.globalAlpha = C.fantomeOpacite * fantomeA;
+        ctx.drawImage(fantome, x - ((FANTOME.x0 + FANTOME.x1) / 2) * s, bas - FANTOME.y1 * s + flotte, fantome.width * s, fantome.height * s);
+        ctx.globalAlpha = 1;
       }
     },
 

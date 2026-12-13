@@ -54,33 +54,69 @@ img {
 }
 
 /* ── Cadeau ─────────────────────────────────────── */
+/* Le cadre a la taille de la boîte (1010×855) ; le couvercle (1088×577) est posé dessus,
+   légèrement plus grand, son bord bas calé sur le haut de la boîte. */
 .cadeau {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: min(72vw, 52vh, 460px);
-  aspect-ratio: 1;
-  translate: -50% -50%;
+  width: min(72vw, 74vh, 560px);
+  aspect-ratio: 1010 / 855;
+  translate: -50% -46%;
   cursor: pointer;
   animation: flotter 3.2s ease-in-out infinite;
 }
-.cadeau img {
+.cadeau .boite {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  filter: drop-shadow(0 0 24px rgba(255, 210, 120, 0.25));
+}
+.cadeau .couvercle {
+  position: absolute;
+  left: -1.7%;
+  top: -7.4%;
+  width: 104.5%;
+  transform-origin: 50% 60%;
+}
+/* étiquette « pour Jade », accrochée sous le couvercle sur la face avant gauche ;
+   son point d'accroche (le haut de la ficelle) est à 50 % / 22 % de l'image */
+.cadeau .etiquette {
+  position: absolute;
+  left: 2.2%;
+  top: 33.1%;
+  width: 55%;
+  transform-origin: 50% 22%;
+  rotate: -4deg;
+}
+/* lumière dorée au fond de la boîte, à l'ouverture */
+.cadeau .lueur {
+  position: absolute;
+  left: 8%;
+  top: 2%;
+  width: 84%;
+  height: 50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 252, 235, 1), rgba(255, 225, 140, 0.9) 45%, rgba(255, 200, 90, 0));
+  mix-blend-mode: screen;
+  opacity: 0;
 }
 .cadeau.ouvert {
-  animation: none;
+  animation: trembler 0.38s linear;
   cursor: default;
 }
-.cadeau.ouvert .boite {
-  animation: trembler 0.38s linear, disparaitre 1.2s ease-in 1.5s forwards;
-}
 .cadeau.ouvert .couvercle {
-  animation: trembler 0.38s linear, sauter 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) 0.36s forwards;
+  animation: sauter 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) 0.36s forwards;
+}
+.cadeau.ouvert .lueur {
+  animation: allumer 0.5s ease-out 0.38s forwards;
+}
+.cadeau.ouvert .boite,
+.cadeau.ouvert .etiquette {
+  animation: disparaitre 1.2s ease-in 1.5s forwards;
+}
+@keyframes allumer {
+  to { opacity: 1; }
 }
 @keyframes flotter {
   50% {
@@ -94,10 +130,11 @@ img {
   60% { transform: translate(-2%, 0) rotate(-2deg); }
   80% { transform: translate(1%, -1%) rotate(2deg); }
 }
+/* le couvercle se soulève, bascule puis s'envole */
 @keyframes sauter {
   0% { transform: translate(0, 0) rotate(0); opacity: 1; }
-  25% { transform: translate(-4%, -28%) rotate(-10deg); opacity: 1; }
-  100% { transform: translate(55%, -140%) rotate(38deg); opacity: 0; }
+  30% { transform: translate(-6%, -55%) rotate(-12deg); opacity: 1; }
+  100% { transform: translate(-35%, -190%) rotate(-35deg); opacity: 0; }
 }
 @keyframes disparaitre {
   to { opacity: 0; transform: scale(1.08); }
@@ -261,25 +298,20 @@ img {
 .fin {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
   pointer-events: none !important;
 }
 .fin-cadre {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
 }
 .fin-image {
   display: none;
-  max-width: 100%;
-  max-height: 100%;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
 }
 .fin.avec-image .fin-image {
@@ -287,6 +319,27 @@ img {
 }
 .fin.avec-image .fin-provisoire {
   display: none;
+}
+/* écran tenu droit (téléphone) : on couche tout l'écran de fin (image + bouton) d'un quart de tour
+   pour que l'image, qui est en paysage, prenne tout l'écran */
+@media (orientation: portrait) {
+  .fin {
+    inset: auto;
+    left: 50%;
+    top: 50%;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    translate: -50% -50%;
+    rotate: 90deg;
+  }
+}
+/* écran allongé (téléphone) : l'image remplit tout, sans bandes noires, en gardant le haut (le texte) */
+@media (min-aspect-ratio: 16/9), (max-aspect-ratio: 9/16) {
+  .fin-image {
+    object-fit: cover;
+    object-position: 50% 25%;
+  }
 }
 .fin-provisoire {
   width: min(90%, 720px);
@@ -300,12 +353,16 @@ img {
   letter-spacing: 0.06em;
 }
 .rejouer {
+  position: absolute;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  translate: -50% 0;
   pointer-events: auto;
   font: inherit;
   font-size: 15px;
   letter-spacing: 0.1em;
   color: rgba(255, 236, 190, 0.85);
-  background: transparent;
+  background: rgba(0, 0, 0, 0.45);
   border: 1px solid rgba(255, 220, 140, 0.4);
   border-radius: 999px;
   padding: 10px 26px;

@@ -7,6 +7,8 @@ import { tunnelDuTemps } from '../temps';
 const deux = (n: number) => String(n).padStart(2, '0');
 const jour = (d: Date) => `${deux(d.getDate())}/${deux(d.getMonth() + 1)}/${d.getFullYear()}`;
 const heure = (d: Date) => `${deux(d.getHours())}:${deux(d.getMinutes())}`;
+/** Numéro du jour calendaire (insensible aux changements d'heure été/hiver). */
+const numJour = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5;
 
 /** Une ligne où chaque caractère a sa propre case de largeur fixe : rien ne bouge en défilant. */
 function ligne(classe: string, modele: string) {
@@ -44,8 +46,9 @@ export function sceneDate(suivant: () => void): Scene {
   let depart: Date;
   let t0 = -1; // horloge réelle (indépendante du nombre d'images par seconde)
   let arrive = false;
-  let dernierTic = 0;
-  let derniereCle = '';
+  let dernierJour = 0;
+  let dernierTic = -1;
+  let tics = 0; // nombre de tics joués (lisible dans data-tics)
   let actif = true;
   const tunnel = tunnelDuTemps;
   let vitesse = 0; // vitesse du défilement (0 → 1), pilote la vitesse du tunnel
@@ -60,6 +63,7 @@ export function sceneDate(suivant: () => void): Scene {
     elJour.ecrire(jour(cible));
     elHeure.ecrire(heure(cible));
     el.classList.add('arrive');
+    jouer('tic'); // dernier clic : on y est
     navigator.vibrate?.(80);
     await voile(0.85, 120, VOILE_BLANC);
     await voile(0, 600);
@@ -76,6 +80,7 @@ export function sceneDate(suivant: () => void): Scene {
     demarrer() {
       depart = new Date();
       depart.setSeconds(0, 0);
+      dernierJour = numJour(depart);
       el = html(`<div class="date"></div>`);
       elJour = ligne('date-jour', jour(depart));
       elHeure = ligne('date-heure', heure(depart));
@@ -102,11 +107,15 @@ export function sceneDate(suivant: () => void): Scene {
         const h = heure(d);
         elJour.ecrire(j);
         elHeure.ecrire(h);
-        const cle = j + (x > 0.85 ? h.slice(0, 2) : '');
-        if (cle !== derniereCle && t - dernierTic > 0.07) {
-          derniereCle = cle;
-          dernierTic = t;
-          if (temps > 0) jouer('tic');
+        // un tic quand le jour change, mais au plus un toutes les 0,07 s (sinon ça grésille quand ça file)
+        const n = numJour(d);
+        if (n !== dernierJour) {
+          dernierJour = n;
+          if (t - dernierTic > 0.07) {
+            dernierTic = t;
+            jouer('tic');
+            el.dataset.tics = String(++tics);
+          }
         }
         if (x >= 1) void arrivee();
       }

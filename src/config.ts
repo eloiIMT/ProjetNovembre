@@ -18,13 +18,14 @@ export const config = {
   },
 
   // ── Écran 1 : le cadeau ───────────────────────────────────
-  // Deux images de MÊME taille, fond transparent, chaque morceau déjà à sa place
-  // (comme deux calques). Remplacez par vos dessins, ex. 'assets/cadeau/boite.png'.
+  // La boîte ouverte (1010×855) et son couvercle (1088×577), fond transparent.
+  // Le couvercle est posé sur la boîte par le CSS (.cadeau .couvercle) : à revoir si vous changez les images.
   cadeau: {
-    boite: 'assets/cadeau/boite.svg',
-    couvercle: 'assets/cadeau/couvercle.svg',
-    // hauteur d'où jaillit la lumière, en part de l'image (0 = haut, 1 = bas)
-    sortieLumiere: 0.38,
+    boite: 'assets/cadeau/boite.png',
+    couvercle: 'assets/cadeau/couvercle.png',
+    etiquette: 'assets/cadeau/étiquette.png', // accrochée sur la face avant (position : .cadeau .etiquette dans style.css)
+    // hauteur d'où jaillit la lumière (milieu de l'ouverture), en part de l'image de la boîte (0 = haut, 1 = bas)
+    sortieLumiere: 0.27,
   },
 
   // ── Écran 2 : le Temple du Temps ──────────────────────────
@@ -38,6 +39,19 @@ export const config = {
     ligneSocle: 528, // ligne où l'épée entre dans le socle
     tirages: 4, // nombre de bons tirages pour la sortir
     aideMain: 'assets/ui/main.png', // icône de l'aide « glisse vers le haut »
+    // Jade, dans la scène de l'épée. Deux versions (pour comparer : ?etape=epee&fantome=cote) :
+    //  'aide' : debout derrière le socle, opaque, les mains sur la garde : elle soulève l'épée avec nous
+    //  'cote' : fantôme translucide, à gauche ou à droite au hasard, à chaque tirage (plus longtemps au dernier)
+    fantomeMode: 'aide' as 'aide' | 'cote',
+    fantome: 'assets/cadeau/fantome.png', // (cote)
+    jade: 'assets/cadeau/sansepee.png', // (aide) Jade sans l'épée : l'épée de la scène prend sa place
+    jadeMain: 'assets/cadeau/main.png', // (aide) sa main, redessinée DEVANT l'épée
+    jadeMainPos: [383, 576], // (aide) où est cette main dans l'image de Jade (pixels, coin haut-gauche)
+    jadeDecalage: [1, 15], // (aide) décalage de Jade [droite, bas] en unités scène, pour que l'épée cache bien le trou
+    fantomeTaille: 0.55, // (cote) hauteur, en part de la hauteur de l'écran
+    fantomeOpacite: 0.45,
+    fantomeDuree: 0.9, // secondes visibles après un tirage
+    fantomeDureeFinale: 3.5, // … et après le dernier, qui sort l'épée
   },
 
   // ── Écran 3 : la date ─────────────────────────────────────
@@ -56,7 +70,9 @@ export const config = {
   },
 
   // ── Écran 5 : la fin ──────────────────────────────────────
-  imageFin: 'assets/fin.png',
+  // Affichée en plein écran ; sur téléphone tenu droit, elle est tournée d'un quart de tour
+  // pour occuper tout l'écran (on tourne le téléphone pour la voir).
+  imageFin: 'assets/cadeau/imagefin.jpeg',
 
   // ── Sons (mp3, ogg, m4a…) ─────────────────────────────────
   sons: {
@@ -67,7 +83,7 @@ export const config = {
     pull: 'assets/sons/pull.mp3', // bruit d'épée à chaque tirage
     epee: 'assets/sons/epee.mp3', // bruitage de l'épée qui sort
     sortie: 'assets/sons/sortie.mp3', // musique de cinématique quand l'épée sort pour de bon
-    tic: 'assets/sons/tic.mp3', // « tic » court à chaque jour qui défile
+    tic: 'assets/sons/clock.m4a', // un « tic » par jour qui défile (on n'en joue qu'un extrait, voir `extraits`)
     imageFin: 'assets/sons/item.mp3', // « Item Acquired » quand l'image de fin apparaît
   },
   // volume de chaque son (1 = volume du fichier)
@@ -77,8 +93,12 @@ export const config = {
     pull: 0.45, // épée à chaque tirage
     epee: 0.5, // épée qui sort
     sortie: 0.85,
-    tic: 0.35,
+    tic: 2,
   } as Partial<Record<string, number>>,
+  // ne jouer qu'un morceau d'un son : [début, durée] en secondes
+  extraits: {
+    tic: [3.4, 0.2], // un seul tic de l'horloge (clock.m4a en contient une dizaine)
+  } as Partial<Record<string, [number, number]>>,
 };
 
 export type NomSon = Exclude<keyof typeof config.sons, 'efforts'>;
